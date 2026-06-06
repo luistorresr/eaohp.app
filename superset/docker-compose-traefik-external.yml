@@ -1,0 +1,81 @@
+# Connects to:
+#   - shared-network  (from database/docker-compose.yml)
+#   - traefik-network (from traefik/docker-compose.yml)
+#
+# Prerequisites: database stack and traefik stack must be running first.
+# Use the root Makefile: make up
+
+# Shared config — merged into each service via YAML anchor
+x-superset-common: &superset-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+  env_file: .env
+  volumes:
+    - ./superset_config.py:/app/superset_config.py
+  networks:
+    - shared-network
+  restart: unless-stopped
+
+services:
+
+  superset:
+    <<: *superset-common
+    container_name: superset_app
+    command: ["/app/docker/docker-bootstrap.sh", "app-gunicorn"]
+    volumes:
+      - superset_data:/var/lib/superset
+      - ./superset_config.py:/app/superset_config.py
+      - ../branding/logo.jpg.webp:/app/superset/static/assets/images/eaohp-logo.webp:ro
+      - ../branding/favicon.ico:/app/superset/static/assets/images/eaohp-favicon.ico:ro
+      - ../branding/favicon-32x32.png:/app/superset/static/assets/images/eaohp-favicon-32x32.png:ro
+      - ../branding/apple-touch-icon.png:/app/superset/static/assets/images/eaohp-apple-touch.png:ro
+    networks:
+      - shared-network
+      - traefik-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8088/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.superset.loadbalancer.server.port=8088"
+      - "traefik.http.routers.superset.rule=Host(`${SUPERSET_DOMAIN}`)"
+      - "traefik.http.routers.superset.entrypoints=websecure"
+      - "traefik.http.routers.superset.service=superset"
+      - "traefik.http.routers.superset.tls=true"
+      - "traefik.http.routers.superset.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.superset.middlewares=security-headers,compression,ratelimit"
+
+  celery_worker:
+    <<: *superset-common
+    container_name: superset_worker
+    command: ["/app/docker/docker-bootstrap.sh", "worker"]
+    healthcheck:
+      disable: true
+    depends_on:
+      superset:
+        condition: service_healthy
+
+  celery_beat:
+    <<: *superset-common
+    container_name: superset_beat
+    command: ["/app/docker/docker-bootstrap.sh", "beat"]
+    healthcheck:
+      disable: true
+    depends_on:
+      superset:
+        condition: service_healthy
+
+volumes:
+  superset_data:
+
+networks:
+  shared-network:
+    external: true
+    name: shared-network
+  traefik-network:
+    external: true
+    name: traefik-network

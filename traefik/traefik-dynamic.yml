@@ -1,0 +1,92 @@
+# Traefik Dynamic Configuration
+# This file contains middleware definitions and additional routing rules
+
+http:
+  middlewares:
+    # Security headers
+    security-headers:
+      headers:
+        frameDeny: false
+        browserXssFilter: true
+        contentTypeNosniff: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        permissionsPolicy: "geolocation=(),microphone=(),camera=()"
+        customResponseHeaders:
+          X-Frame-Options: "SAMEORIGIN"
+          Strict-Transport-Security: "max-age=63072000; includeSubDomains; preload"
+          Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self';"
+    
+    # Compression
+    compression:
+      compress: true
+    
+    # Rate limiting — 100 req/min average, 50 burst
+    ratelimit:
+      rateSet:
+        default:
+          average: 100
+          burst: 50
+          period: 60s
+    
+    # Authentication (for API endpoints - optional)
+    # apiauth:
+    #   basicAuth:
+    #     users:
+    #       - "admin:$2y$05$7.2BIvKr/HKAm7PvUBB0w.wPGHdBzM8vZpYrGPgMrQT42ufqMDpKG"
+    
+    # Redirect HTTP to HTTPS (handled by Traefik entrypoint, but can be explicit here)
+    redirect-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+  # Routers
+  routers:
+    # HTTP to HTTPS redirect (catch-all)
+    http-catch-all:
+      rule: "HostRegexp(`{host:.*}`)"
+      entrypoints:
+        - web
+      service: noop
+      middlewares:
+        - redirect-https
+
+  # Services
+  services:
+    # Noop service for redirect
+    noop:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1"
+
+# TLS Configuration
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      cipherSuites:
+        - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
+        - TLS_AES_128_GCM_SHA256
+        - TLS_AES_256_GCM_SHA384
+        - TLS_CHACHA20_POLY1305_SHA256
+      curvePreferences:
+        - CurveP521
+        - CurveP384
+        - CurveP256
+
+# Log configuration
+log:
+  level: INFO
+
+# Access log configuration
+accessLog:
+  format: common
+  filePath: /var/log/traefik/access.log
+  filters:
+    statusCodes:
+      - "200"
+      - "300-399"
+      - "400-499"
+      - "500-599"

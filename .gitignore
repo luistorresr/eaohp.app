@@ -1,0 +1,6 @@
+**/.env
+backups/
+traefik/acme.json
+**/venv/
+**/__pycache__/
+*.pyc

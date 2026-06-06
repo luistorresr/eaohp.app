@@ -1,0 +1,71 @@
+# Komodo — container management UI
+# Docs: https://komo.do/docs
+#
+# Prerequisites: database stack and traefik stack must be running first.
+# Use the root Makefile: make komodo-up
+#
+# Access the UI at: https://<KOMODO_DOMAIN>
+# Add this server in the UI using the periphery address:
+#   http://komodo-periphery:8120
+
+services:
+
+  komodo-mongo:
+    image: mongo:7
+    container_name: komodo-mongo
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${KOMODO_MONGO_USER:-komodo}
+      MONGO_INITDB_ROOT_PASSWORD: ${KOMODO_MONGO_PASSWORD}
+      MONGO_INITDB_DATABASE: komodo
+    volumes:
+      - komodo_mongo_data:/data/db
+    networks:
+      - shared-network
+    restart: unless-stopped
+
+  komodo:
+    build:
+      context: ..
+      dockerfile: komodo/Dockerfile
+    container_name: komodo-core
+    environment:
+      KOMODO_HOST: "https://${KOMODO_DOMAIN}"
+      KOMODO_JWT_SECRET: ${KOMODO_JWT_SECRET}
+      KOMODO_PASSKEYS: ${KOMODO_PASSKEYS}
+      KOMODO_DATABASE_ADDRESS: "komodo-mongo:27017"
+    depends_on:
+      - komodo-mongo
+    networks:
+      - shared-network
+      - traefik-network
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.komodo.loadbalancer.server.port=9120"
+      - "traefik.http.routers.komodo.rule=Host(`${KOMODO_DOMAIN}`)"
+      - "traefik.http.routers.komodo.entrypoints=websecure"
+      - "traefik.http.routers.komodo.tls=true"
+      - "traefik.http.routers.komodo.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.komodo.middlewares=security-headers,compression,ratelimit"
+
+  komodo-periphery:
+    image: moghtech/komodo-periphery:latest
+    container_name: komodo-periphery
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      PERIPHERY_PASSKEYS: ${KOMODO_PASSKEYS}
+    networks:
+      - shared-network
+    restart: unless-stopped
+
+volumes:
+  komodo_mongo_data:
+
+networks:
+  shared-network:
+    external: true
+    name: shared-network
+  traefik-network:
+    external: true
+    name: traefik-network
