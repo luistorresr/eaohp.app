@@ -1,4 +1,4 @@
-# EAOHP — Apache Superset Deployment
+# eaohp.app — Apache Superset Deployment
 
 A production-ready Docker deployment of [Apache Superset](https://superset.apache.org/) with Traefik reverse proxy, PostgreSQL, Redis, and Komodo for container management. Includes a full local development stack for Windows/Linux/Mac.
 
